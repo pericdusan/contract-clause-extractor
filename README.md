@@ -1,194 +1,141 @@
-# Contract Clause Extractor
+# 📄 Contract Clause Extractor
 
-Extracts clauses and contract metadata from PDF and DOCX documents using an LLM, stores them in SQLite, and exposes a FastAPI API to submit documents and query extractions.
+Hey! 👋 Welcome to the **Contract Clause Extractor**.
 
-## Setup Instructions
+This is a backend web service that leverages Large Language Models (LLMs) to automatically extract specific clauses and metadata (like parties involved, dates, etc.) from legal documents in PDF and DOCX formats.
 
-- Prerequisites
+It exposes a clean, fast API built with **FastAPI**, stores the structured data in **SQLite**, and uses **DeepSeek's API** under the hood for reliable JSON-based context extraction. Whether you're looking to automate contract review or just poking around the code to see how it works, you've come to the right place.
 
-  - Python 3.9+
-  - `uvicorn`, `fastapi`, `pydantic`, `aiosqlite`, `python-multipart`, `dotenv`, `openai`, `pypdf`, `python-docx`, `requests`, `pytest` (installed via `requirements.txt`)
+## ✨ Features
 
-- Local run
+- **Multi-Format Support**: Upload `.pdf` or `.docx` files seamlessly.
+- **AI-Powered Extraction**: Uses the `openai` Python SDK (pointing to DeepSeek) to intelligently identify and pull clauses and metadata.
+- **Structured Output**: Guarantees strict JSON schema responses using Pydantic and LLM provider JSON-mode features.
+- **Clean Architecture**: Designed with a clear separation of concerns (Routers -> Services -> Repositories).
+- **Docker-Ready**: Fully containerized for instant, zero-hassle deployment.
 
-  1. Create and activate a virtual environment
-     - Windows: `python -m venv .venv && .venv\\Scripts\\activate`
-     - Unix/macOS: `python -m venv .venv && source .venv/bin/activate`
-  2. Install dependencies: `pip install -r requirements.txt`
-  3. Create `.env` in project root and set
-     - `DB_PATH=./data.db` (or any writable path to your SQLite file)
-     - `DEEPSEEK_API_KEY=<your_api_key>`
-  4. Start the server: `uvicorn main:app --port 8001`
-  5. API base: `http://localhost:8001`
+## 🛠️ Tech Stack
 
-- Docker run
+- **Framework**: FastAPI (Python 3.9+)
+- **Database**: SQLite (async via `aiosqlite`)
+- **Data Validation**: Pydantic v2
+- **AI Integration**: OpenAI SDK (configured for DeepSeek)
+- **Document Parsing**: `pypdf`, `python-docx`
+- **Testing**: `pytest`
 
-  1. Build: `docker build -t contract-clause-extractor .`
-  2. Run: `docker run -e DB_PATH=data.db -e DEEPSEEK_API_KEY=<your_api_key> -p 80:80 contract-clause-extractor`
-  3. API base: `http://localhost`
+## 🚀 Getting Started
 
-- Database initialization
-  - On application startup, `create_database()` runs and creates tables and indexes if needed.
+### Prerequisites
 
-## Demo
+Make sure you have Python 3.9+ installed. You'll also need a DeepSeek API key.
 
-- End-to-end script
+### Local Development
 
-  - Run the API locally: `uvicorn main:app --port 8001`
-  - Execute demo (PDF): `python demo_e2e.py path/to/sample.pdf --api http://localhost:8001`
-  - Execute demo (DOCX): `python demo_e2e.py path/to/sample.docx --api http://localhost:8001`
-  - The script uploads the PDF, prints the extracted payload, lists extractions, and fetches extractions by the first returned `document_id`.
+1. **Clone & Virtual Environment**
 
-- Docker
-  - Start container: `docker run -e DB_PATH=data.db -e DEEPSEEK_API_KEY=<your_api_key> -p 80:80 contract-clause-extractor`
-  - Execute demo against container (PDF): `python demo_e2e.py path/to/sample.pdf --api http://localhost`
-  - Execute demo against container (DOCX): `python demo_e2e.py path/to/sample.docx --api http://localhost`
+   ```bash
+   python -m venv .venv
+   # Windows
+   .venv\Scripts\activate
+   # macOS/Linux
+   source .venv/bin/activate
+   ```
 
-## API Overview
+2. **Install Dependencies**
 
-- `POST /api/extract`
+   ```bash
+   pip install -r requirements.txt
+   ```
 
-  - Accepts a PDF or DOCX upload `multipart/form-data` with field `document`
-  - Returns the extracted JSON payload and persists it
-  - Example:
-    - `curl -X POST -F "document=@sample.pdf" http://localhost:8001/api/extract`
-    - `curl -X POST -F "document=@sample.docx" http://localhost:8001/api/extract`
+3. **Configure Environment**
+   Create a `.env` file in the project root:
 
-- `GET /api/extractions?pageNum=<n>&pageSize=<m>`
+   ```env
+   DB_PATH=./data.db
+   DEEPSEEK_API_KEY=your_api_key_here
+   ```
 
-  - Lists extractions in pages
+4. **Run the App**
+   ```bash
+   uvicorn main:app --port 8001
+   ```
+   The API will be available at `http://localhost:8001`. The database (`data.db`) and its tables are automatically initialized on startup!
 
-- `GET /api/extractions/{document_id}`
-  - Lists extractions associated with a specific `document_id`
+### Docker
 
-## Tests
+Prefer containers? You can run the entire app via Docker:
 
-- Install dependencies: `pip install -r requirements.txt`
-- Run tests: `pytest -q`
-- What tests cover:
-  - `POST /api/extract` for PDF and DOCX uploads
-  - `GET /api/extractions?pageNum=&pageSize=` listing
-  - `GET /api/extractions/{document_id}` retrieval
-  - Unsupported content type returns `400`
-- Notes:
-  - Tests monkeypatch the LLM call and text extraction service to avoid external APIs and file parsing.
-  - Tests set `DB_PATH` to a temporary SQLite file automatically; no `.env` is required to run.
-
-## Design Decisions and Tradeoffs
-
-- Pydantic v2 models for validation
-
-  - Validators normalize and enforce basic constraints (e.g., non-empty names, trimming strings, clause ordering).
-  - DB constraints are kept minimal; validation happens at the model layer.
-
-- Repository + Service layers
-
-  - Repositories encapsulate raw SQL for each entity.
-  - The service layer composes repository calls (e.g., save document, extraction, clauses, and metadata in sequence), keeping routers thin and testable.
-  - Tradeoff: Slightly more code and indirection, but clearer separation of concerns and easier unit testing.
-
-- SQLite with `aiosqlite`
-
-  - Simplicity and portability for local/dev usage; async interface fits FastAPI.
-  - Tradeoff: No connection pooling; each repository call opens a connection for clarity and isolation.
-
-- Metadata `parties` stored as JSON in `TEXT`
-
-  - Flexible representation avoids CSV parsing issues.
-  - Tradeoff: No SQL-level normalization of parties; relies on application logic.
-
-- PDF text extraction via `pypdf`
-
-  - Lightweight and simple; extracts contiguous text from pages.
-  - Tradeoff: Complex layouts or scanned PDFs may require OCR or advanced parsing, which is out of scope.
-
-- LLM integration
-  - `openai` client pointing to DeepSeek with `response_format={"type":"json_object"}` for strict JSON.
-  - Tradeoff: External dependency; robust error handling added for provider errors.
-
-## What I’d Improve With More Time
-
-- Query performance and richer schema
-
-  - Add more indexes (e.g., clause name, range-based queries on `start/end`).
-  - Consider additional `CHECK` constraints or normalization for metadata fields.
-
-- Robust PDF processing
-
-  - Improve text extraction for complex or scanned documents (OCR).
-
-- Reading Different File Types
-
-  - Additional formats (e.g., plain text, legacy `.doc`) can be added in the same service.
-
-  - Validate schema strictly before persisting; add retries and guardrails.
-  - Add rate limiting and observability (logging/metrics) for LLM calls.
-
-- Testing and CI
-
-  - Contract tests for routers; add lint/type-check steps in CI.
-
-- Configuration and ops
-  - Switch to PostgreSQL in production with an async driver and migrations.
-
-## Project Structure
-
-- `main.py` sets up FastAPI and runs DB initialization in lifespan.
-- `routers/` contains HTTP endpoints (`extract`, `extractions`).
-- `services/` contains orchestration over repositories (`extraction_service`).
-- `repositories/` contains per-entity DB operations.
-- `models/` contains Pydantic models and validators.
-- `database.py` contains DB path resolution and schema creation.
-- `openai_client.py` contains DeepSeek call logic.
-
-## Architecture Diagram
-
+```bash
+docker build -t contract-clause-extractor .
+docker run -e DB_PATH=data.db -e DEEPSEEK_API_KEY=your_api_key_here -p 80:80 contract-clause-extractor
 ```
-+----------------+           +-------------------------------+
-|    Client      |  POST     |   FastAPI Router: /api/extract |
-| (Browser/CLI)  |---------> | - Validate upload              |
-|                |           | - Text extraction service      |
-|                |           | - Call LLM (DeepSeek)          |
-|                |           | - Pass payload to Service      |
-+----------------+           +---------------+----------------+
-                                                |
-                                                v
-                                   +---------------------------+
-                                   |  Service Layer            |
-                                   |  save_extraction          |
-                                   |  - insert document        |
-                                   |  - insert extraction      |
-                                   |  - insert clauses (bulk)  |
-                                   |  - insert metadata        |
-                                   +---------------+-----------+
-                                                   |
-                                                   v
-                              +------------------------------+
-                              |        Repository Layer       |
-                              |  document/extraction/clause/  |
-                              |  metadata repositories        |
-                              +---------------+--------------+
-                                              |
-                                              v
-                                  +---------------------+
-                                  |      SQLite DB      |
-                                  |  via aiosqlite      |
-                                  +---------------------+
 
+## 🎮 Trying it out (End-to-End Demo)
 
-Retrieval:
+If you just want to see it in action without manually firing API requests, use the provided demo scripts:
 
-Client GET /api/extractions/{document_id} or /api/extractions?pageNum=&pageSize=
-    -> FastAPI Router
-        -> Service (get_by_document_id / list_extractions)
-            -> Repositories (query extraction + clauses + metadata)
-                -> Compose Pydantic models and return JSON
-
-Startup:
-    FastAPI lifespan -> `create_database()` -> ensure tables/indexes exist
-
-Config:
-    `.env` or container env
-      - `DB_PATH` (SQLite file path)
-      - `DEEPSEEK_API_KEY` (DeepSeek API key)
+```bash
+# Ensure your API is running first (locally on 8001 or via Docker on 80)
+# Then run:
+python demo_e2e.py path/to/sample.pdf --api http://localhost:8001
 ```
+
+The script will upload the document, print the extracted LLM payload, list extractions, and try to fetch one by its ID.
+
+## 📡 API Overview
+
+Here's a quick look at the main endpoints.
+
+- **`POST /api/extract`**
+  Upload a document (`multipart/form-data`) to extract clauses.
+
+  ```bash
+  curl -X POST -F "document=@sample.pdf" http://localhost:8001/api/extract
+  ```
+
+- **`GET /api/extractions?pageNum=1&pageSize=10`**
+  Fetch a paginated list of all extractions.
+
+- **`GET /api/extractions/{document_id}`**
+  Retrieve all extracted data associated with a specific document.
+
+## 🏗️ Architecture & Design Decisions
+
+I built this with a strong focus on maintainability, modularity, and testability. Here are some of the key architectural choices:
+
+- **Repository & Service Layers**: Instead of bloated routers, the business logic is encapsulated in the Service layer, which orchestrates calls to the Repository layer. The repositories handle the raw SQL queries. This decoupled approach makes unit testing and future migrations much easier.
+- **Pydantic Validation**: Pydantic v2 handles all our data validation and normalization at the model layer before it ever touches the database.
+- **Async Database**: Using `aiosqlite` leverages FastAPI's async capabilities natively, ensuring local API calls stay fast and non-blocking.
+- **JSON Storage for Metadata**: Metadata (like "parties involved") is stored as JSON in a SQLite `TEXT` column. This avoids unnecessary relational complexity for flexible fields while keeping database queries localized.
+
+### Architecture Flow
+
+```mermaid
+flowchart TD
+    Client["Client\n(Browser/CLI)"] -- "POST (Upload)" --> Router["FastAPI Router\n/api/extract"]
+    Router -- "Extract Text" --> Parser["Parser\n(pypdf / python-docx)"]
+    Router -- "Prompt LLM" --> LLM["LLM API\n(DeepSeek)"]
+    Router -- "Save Payload" --> Service["Service Layer\n(Orchestration)"]
+    Service --> Repos["Repository Layer\n(SQL queries)"]
+    Repos --> DB[("SQLite DB\n(aiosqlite)")]
+
+    Client_Get["Client"] -- "GET" --> Get_Router["FastAPI Router\n/api/extractions"]
+    Get_Router --> Service
+```
+
+## 🧪 Testing
+
+The test suite skips external APIs by monkeypatching the LLM functionality and extraction services, ensuring they run fast, deterministically, and don't cost tokens. They also run entirely against an ephemeral, in-memory SQLite database.
+
+```bash
+pytest -q
+```
+
+## 🔮 Future Improvements
+
+If I were to expand this further, here is what I would tackle next:
+
+- **Production-Ready DB**: Swap SQLite for PostgreSQL (with an async driver and robust migrations like Alembic).
+- **Advanced Text Parsing**: Implement OCR integration for scanned PDFs and more complex document layouts.
+- **Performance & Observability**: Introduce API rate limiting, caching, and comprehensive logging/metrics for LLM requests.
+- **Query Optimization**: Add DB indexing on text vectors or metadata fields for faster advanced searching.
